@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Threaded rod cutting calculator | Raykam Alloys LLP</title>
+<meta name="description" content="Plan threaded rod cuts in millimetres. Compare stock lengths, allow for saw kerf and trimming, and print a bar-by-bar cutting list.">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f5f4ed;color:#1c3437;font:16px/1.55 system-ui,sans-serif}
+main{max-width:1160px;padding:0 4% 40px;margin:auto}
+header,footer,.line{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{padding:20px 0;border-bottom:1px solid #b7c4bf}
+header strong,.kicker{font-size:13px;text-transform:uppercase;letter-spacing:.13em}
+h1,h2,p{margin:0}h1{font:normal clamp(36px,5vw,59px)/1.08 Georgia,serif;letter-spacing:-.035em;margin:32px 0 12px}
+h2{font-size:20px;line-height:1.25}
+.lead{max-width:77ch;margin-bottom:24px}
+.grid{display:grid;grid-template-columns:38% 1fr;gap:18px;align-items:start}
+article,aside{border:1px solid #ccd4ce;border-radius:13px;background:white;padding:22px;min-width:0}
+aside{padding:0;overflow:hidden}
+label,small{font-size:14px}label{display:block;font-weight:600;margin-top:14px}
+input,button{font:inherit;border-radius:6px;border:1px solid #adbfba;padding:9px 11px;background:white;color:inherit}
+input{display:block;min-width:0;width:100%;margin-top:5px;font-variant-numeric:tabular-nums}
+button{font-size:14px;font-weight:650;cursor:pointer}
+button:hover{background:#eaf4ed}
+input:focus,button:focus-visible{outline:3px solid #55a299}
+.pair,.cut{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cut{grid-template-columns:1.35fr 1fr 36px;align-items:end;gap:8px}
+.cut button{padding:9px 0}
+.cut button:disabled{visibility:hidden}
+.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:18px}
+.actions button:first-child{background:#155951;color:white;border-color:#155951}
+.summary{background:#123b3b;color:#fff;padding:22px}
+#bars{font-size:37px;line-height:1.3;letter-spacing:-.03em;margin:6px 0}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px;border-top:1px solid #48716d;padding-top:12px}
+.metrics b{display:block;font-size:18px}
+.metrics small{color:#c9e4da}
+.plan{padding:21px}
+.strip{display:flex;height:24px;border-radius:4px;overflow:hidden;background:#e3e6df;margin:10px 0}
+.piece{background:repeating-linear-gradient(115deg,#17766e 0px 4px,#298d82 4px 6px);box-shadow:inset -2px 0 white}
+.loss{background:#df9145}
+.pattern{padding:16px 0;border-bottom:1px solid #d5dfda;break-inside:avoid}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;margin-top:10px}
+.legend i{display:inline-block;width:11px;height:11px;background:#17766e;margin-right:5px;border-radius:2px}
+#status{margin-top:14px;font-weight:600;color:#904411}
+#status:empty{display:none}
+.notes{margin:25px 0;max-width:85ch}.notes p{margin:9px 0}
+footer{border-top:1px solid #bac8c1;border-bottom:0;font-size:14px}
+a{color:#075c57;text-underline-offset:3px;font-weight:600}
+@media(max-width:840px){.grid{grid-template-columns:1fr}article,.plan,.summary{padding:16px}.metrics b{font-size:16px}.metrics small{font-size:12px}}
+@media print{
+@page{margin:13mm}
+body{background:white;font-size:10pt}main{padding:0}header,footer{padding:5px 0}button,.actions{display:none}h1{font-size:25pt;margin:10px 0}
+.grid{display:block}article,aside,.plan,.summary{padding:9px;border:none;overflow:visible}
+.summary,.metrics small{background:white;color:black}.cut,.pair{display:flex;gap:18px}
+label{margin:1px 0}label input{display:none}label:after{content:': ' attr(data-value);font-weight:400}
+.strip,.legend{print-color-adjust:exact;-webkit-print-color-adjust:exact}
+#bars{font-size:20pt}.pattern{padding:8px 0}.notes{margin:10px 0}
+}
+</style>
+<main>
+<header><strong>Raykam Alloys LLP</strong><button id="print">Print cutting list / PDF</button></header>
+<h1>Threaded rod cutting calculator</h1>
+<p class="lead">How many full bars should you order? Enter lengths in millimetres for one grade, diameter and thread pitch. Change the sample values to match your job.</p>
+<div class="grid">
+<article>
+<div class="line"><h2>Stock and cuts</h2><button id="sample">Load example</button></div>
+<label>Stock length (mm)<input id="stock" inputmode="decimal" value="3000"></label>
+<div class="pair"><label>Saw kerf per cut (mm)<input id="kerf" inputmode="decimal" value="3"></label><label>Total trim per bar (mm)<input id="trim" inputmode="decimal" value="10"></label></div>
+<div id="list"></div>
+<div class="actions"><button id="add">+ Add cut length</button><button id="clear">Clear cut list</button></div>
+<p id="status" role="alert"></p>
+</article>
+<aside>
+<div class="summary" aria-live="polite"><div class="kicker">Stock required</div><h2 id="bars">—</h2><p id="pieces"></p>
+<div class="metrics"><div><small>Finished length</small><b id="finished"></b></div><div><small>Kerf + trim</small><b id="loss"></b></div><div><small>Offcuts</small><b id="left"></b></div></div></div>
+<div class="plan"><h2>Cutting patterns</h2><div class="legend"><span><i></i>Finished pieces</span><span><i style="background:#df9145"></i>Kerf + trim</span><span><i style="background:#e3e6df"></i>Offcut</span></div><div id="patterns"></div><p id="method"></p></div>
+</aside>
+</div>
+<section class="notes">
+<h2>Why 19 bars can leave you six pieces short</h2>
+<p>For 120 pieces of 475 mm, the finished length is 57 m. Dividing by 3 m gives 19 bars. Each bar fits only six pieces after reserving 10 mm for trimming and 3 mm per cut. Nineteen bars yield 114 pieces. Twenty bars give all 120, with 122 mm left on each bar.</p>
+<p>Allow one saw cut per piece. Include any trimming cuts in the total trim. A factory end that needs no cut can change the yield. Check the shop’s actual allowances and length tolerances before ordering. Keep different grades and thread sizes in separate runs.</p>
+<p>For a delivery estimate, use the supplier’s finished mass per metre with the length being shipped. The <a href="https://raykamalloys.com/calculators/metal-weight-calculator/threaded-rod/">Raykam threaded rod weight calculator</a> explains the difference between a solid stock estimate and a finished threaded rod.</p>
+</section>
+<footer><span>Raykam Alloys LLP · Engineering tools</span><span>Calculations run locally in your browser.</span></footer>
+</main>
+<script>
+const get=id=>document.getElementById(id)
+const format=n=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:4}).format(n)
+function mm(s){
+ const v=s.trim()
+ if(!/^\d{1,7}(\.\d)?$/.test(v))throw Error('Use millimetres with up to one decimal place, from 0 to 9999999.9.')
+ return Math.round(Number(v)*10)
+}
+function plan(stock,kerf,trim,rows){
+ const usable=stock-trim
+ if(usable<=0)throw Error('Stock must be longer than the total trim.')
+ const sizes=new Map()
+ let count=0,finished=0
+ for(const [length,qty] of rows){
+   if(!length||!Number.isInteger(qty)||qty<1)throw Error('Enter a positive length and a whole quantity for each row.')
+   if(length+kerf>usable)throw Error('A '+format(length/10)+' mm piece plus its cut exceeds usable stock. Check the length or allowances.')
+   count+=qty
+   if(count>10000)throw Error('Use up to 10,000 pieces in one run.')
+   finished+=qty*length
+   sizes.set(length,(sizes.get(length)||0)+qty)
+ }
+ const bars=[]
+ for(const [size,qty] of [...sizes].sort((a,b)=>b[0]-a[0])){
+   let remaining=qty
+   for(let i=0;remaining>0;i++){
+     if(i===bars.length)bars.push({space:usable,cuts:[]})
+     const bar=bars[i]
+     const take=Math.min(remaining,Math.floor(bar.space/(size+kerf)))
+     if(take){
+       bar.cuts.push([size,take])
+       bar.space-=take*(size+kerf)
+       remaining-=take
+     }
+   }
+ }
+ const loss=bars.length*trim+kerf*count
+ const groups=new Map()
+ for(const bar of bars){
+   const key=JSON.stringify(bar.cuts)
+   if(!groups.has(key))groups.set(key,{...bar,times:0})
+   groups.get(key).times++
+ }
+ return {count,finished,loss,left:bars.length*stock-finished-loss,bars:bars.length,groups:[...groups.values()],mixed:sizes.size>1}
+}
+const list=get('list')
+function update(){
+ for(const input of document.querySelectorAll('input'))input.parentElement.dataset.value=input.value
+ get('patterns').replaceChildren()
+ for(const id of ['bars','pieces','finished','loss','left','method','status'])get(id).textContent=''
+ get('print').disabled=true
+ get('add').disabled=list.children.length>=12
+ list.firstElementChild.querySelector('button').disabled=list.children.length===1
+ try{
+   const stock=mm(get('stock').value)
+   const kerf=mm(get('kerf').value)
+   const trim=mm(get('trim').value)
+   const rows=Array.from(list.children,r=>{
+     const [len,q]=r.querySelectorAll('input')
+     if(!/^\d+$/.test(q.value.trim()))throw Error('Enter a whole quantity for every cut length.')
+     return [mm(len.value),Number(q.value)]
+   })
+   const p=plan(stock,kerf,trim,rows)
+   get('bars').textContent=format(p.bars)+(p.bars===1?' bar':' bars')
+   get('pieces').textContent=format(p.count)+(p.count===1?' piece from ':' pieces from ')+format(stock*p.bars/10000)+' m of stock'
+   for(const id of ['finished','loss','left'])get(id).textContent=format(p[id]/10000)+' m'
+   for(const group of p.groups){
+     const item=document.createElement('div')
+     item.className='pattern'
+     const title=document.createElement('strong')
+     title.textContent=format(group.times)+(group.times===1?' bar':' bars')+' · '+group.cuts.map(([len,n])=>format(n)+' × '+format(len/10)+' mm').join(' + ')
+     const strip=document.createElement('div')
+     strip.className='strip'
+     strip.setAttribute('aria-hidden','true')
+     const segment=(width,cls)=>{
+       const part=document.createElement('div')
+       part.className=cls
+       part.style.width=width/stock*100+'%'
+       strip.append(part)
+     }
+     let waste=trim
+     for(const [len,n] of group.cuts){
+       waste+=kerf*n
+       if(n>60)segment(len*n,'piece')
+       else for(let i=0;i<n;i++)segment(len,'piece')
+     }
+     segment(waste,'loss')
+     const note=document.createElement('small')
+     note.textContent='Per bar: '+format(group.space/10)+' mm left after '+format(waste/10)+' mm of kerf and trim.'
+     item.append(title,strip,note)
+     get('patterns').append(item)
+   }
+   get('method').textContent=p.mixed?'Mixed lengths use first fit, longest first. A different layout may use fewer bars.':'All pieces have the same length. Each full bar takes '+format(Math.floor((stock-trim)/(rows[0][0]+kerf)))+' pieces at most.'
+   get('print').disabled=false
+ }catch(e){get('status').textContent=e.message}
+}
+function addRow(length='',qty=''){
+ const r=document.createElement('div')
+ r.className='cut'
+ r.innerHTML='<label>Cut length (mm)<input inputmode="decimal"></label><label>Pieces<input inputmode="numeric"></label><button aria-label="Remove cut length">×</button>'
+ const [a,b]=r.querySelectorAll('input')
+ a.value=length
+ b.value=qty
+ r.querySelector('button').onclick=()=>{r.remove();update()}
+ list.append(r)
+ update()
+}
+function reset(sample){
+ if(!confirm('Replace the current cutting list?'))return
+ list.replaceChildren()
+ if(sample){
+   get('stock').value='3000'
+   get('kerf').value='3'
+   get('trim').value='10'
+   addRow('475','120')
+ }else addRow()
+}
+get('sample').onclick=()=>reset(true)
+get('clear').onclick=()=>reset(false)
+get('add').onclick=()=>{addRow();list.lastElementChild.querySelector('input').focus()}
+get('print').onclick=()=>window.print()
+document.addEventListener('input',update)
+addRow('475','120')
+</script>
+</html>
